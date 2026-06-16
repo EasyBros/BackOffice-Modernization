@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Coupon">
+
+    <!-- business logic hidden in SQL: discount amount computed inside the query via CASE
+         (intended legacy anti-pattern; do NOT refactor) -->
+    <select id="findApplicableCoupon" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT coupon_id, code, discount_type, discount_val, min_order, expire_date,
+            CASE
+                WHEN #orderAmount# &lt; min_order THEN 0
+                WHEN discount_type = 'F' THEN discount_val
+                WHEN discount_type = 'R' THEN (#orderAmount# * discount_val / 100)
+                ELSE 0
+            END AS computed_discount
+        FROM coupon
+        WHERE coupon_id = #couponId#
+          AND used_yn = 'N'
+          AND expire_date &gt;= #today#
+    </select>
+
+    <update id="markUsed" parameterClass="long">
+        UPDATE coupon SET used_yn = 'Y' WHERE coupon_id = #couponId#
+    </update>
+
+    <select id="findApplicableCouponsForOrder" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT coupon_id, code, discount_type, discount_val, min_order, expire_date,
+            CASE WHEN #orderAmount# &lt; min_order THEN 0
+                 WHEN discount_type = 'F' THEN discount_val
+                 WHEN discount_type = 'R' THEN (#orderAmount# * discount_val / 100)
+                 ELSE 0 END AS computed_discount,
+            CASE WHEN used_yn = 'Y' THEN 'USED'
+                 WHEN expire_date &lt; #today# THEN 'EXPIRED'
+                 WHEN #orderAmount# &lt; min_order THEN 'BELOW_MIN'
+                 ELSE 'OK' END AS eligibility
+        FROM coupon ORDER BY computed_discount DESC
+    </select>
+
+    <select id="findBestCouponDiscount" parameterClass="java.util.HashMap" resultClass="java.lang.Integer">
+        SELECT COALESCE(MAX(
+            CASE WHEN discount_type = 'F' THEN discount_val
+                 WHEN discount_type = 'R' THEN (#orderAmount# * discount_val / 100)
+                 ELSE 0 END), 0)
+        FROM coupon
+        WHERE used_yn = 'N' AND expire_date &gt;= #today# AND min_order &lt;= #orderAmount#
+    </select>
+
+    <select id="countUsableCoupons" parameterClass="java.util.HashMap" resultClass="java.lang.Integer">
+        SELECT COUNT(*) FROM coupon WHERE used_yn = 'N' AND expire_date &gt;= #today#
+    </select>
+
+    <select id="findCouponStats" resultClass="java.util.HashMap">
+        SELECT discount_type, COUNT(*) AS cnt,
+               SUM(CASE WHEN used_yn = 'Y' THEN 1 ELSE 0 END) AS used_cnt,
+               AVG(discount_val) AS avg_val
+        FROM coupon GROUP BY discount_type
+    </select>
+
+    <select id="findExpiringCoupons" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT coupon_id, code, discount_type, discount_val, expire_date
+        FROM coupon
+        WHERE used_yn = 'N' AND expire_date &gt;= #today# AND expire_date &lt;= #untilYmd#
+        ORDER BY expire_date
+    </select>
+
+</sqlMap>

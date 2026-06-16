@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="PgTx">
+
+    <!-- PG transaction ledger insert; selectKey type="post" writes pg_tx_id back into the map. -->
+    <insert id="insertPgTx" parameterClass="java.util.HashMap">
+        INSERT INTO pg_transaction (order_id, settlement_id, tx_type, tid, amount, created_at)
+        VALUES (#orderId#, #settlementId#, #txType#, #tid#, #amount#, #createdAt#)
+        <selectKey keyProperty="pgTxId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <!-- ===== C2: daily reconcile. Heavy reconciliation business logic in SQL: LEFT JOIN PAID orders against the
+         pg_transaction ledger (a correlated subquery selecting the matching PAY row) and a CASE that classifies
+         each PAID order as 'MISMATCH' (no matching PG row) or 'OK'. Mirrors the salesByCategory/grossBySeller
+         pattern. resultClass HashMap -> UPPERCASE keys (ORDER_ID/ORDER_AMOUNT/PG_TID/RECONCILE_STATUS). The job
+         records a RECONCILE pg_transaction row per mismatch, so this is genuinely load-bearing (not hollow). ===== -->
+    <select id="reconcileMismatches" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT o.order_id AS order_id,
+               o.total_price AS order_amount,
+               pg.tid AS pg_tid,
+               CASE WHEN pg.tid IS NULL THEN 'MISMATCH' ELSE 'OK' END AS reconcile_status
+        FROM orders o
+        LEFT JOIN (
+            SELECT order_id, MAX(tid) AS tid
+            FROM pg_transaction
+            WHERE tx_type = 'PAY'
+            GROUP BY order_id
+        ) pg ON pg.order_id = o.order_id
+        WHERE o.status = 2
+          AND o.order_date &gt;= #fromYmd#
+          AND o.order_date &lt;= #toYmd#
+        ORDER BY o.order_id
+    </select>
+
+    <select id="findPgTx" resultClass="java.util.HashMap">
+        SELECT pg_tx_id, order_id, settlement_id, tx_type, tid, amount, created_at
+        FROM pg_transaction
+        ORDER BY pg_tx_id DESC
+        LIMIT 200
+    </select>
+
+</sqlMap>

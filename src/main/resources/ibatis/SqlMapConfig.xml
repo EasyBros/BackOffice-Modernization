@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMapConfig PUBLIC "-//ibatis.apache.org//DTD SQL Map Config 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-config-2.dtd">
+<sqlMapConfig>
+
+    <!-- statement IDs are namespace-qualified: "Product.findAllOnSale" etc. -->
+    <!-- enhancement OFF so iBATIS uses plain reflection (no cglib needed on Java 8) -->
+    <settings
+        useStatementNamespaces="true"
+        enhancementEnabled="false"
+        lazyLoadingEnabled="false"
+        cacheModelsEnabled="false"/>
+
+    <!-- No <transactionManager>/<dataSource> here on purpose. Spring's
+         SqlMapClientFactoryBean injects the managed DataSource and the
+         SqlMapClient obtains its connections through Spring's transaction
+         synchronization (useTransactionAwareDataSource defaults to true), so it
+         joins the active DataSourceTransactionManager transaction and the
+         existing declarative transactions keep working. A placeholder <dataSource>
+         here would be eagerly instantiated by iBATIS and fail
+         ("SimpleDataSource: Some properties were not set"). -->
+
+    <sqlMap resource="ibatis/sqlmap/ProductSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/OrderSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/MemberSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/CouponSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/ReturnSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/ReviewSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/QnaSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/MemberExtSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/AdminSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/SellerSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/SettlementSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/BatchSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/NotificationSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/PgTransactionSqlMap.xml"/>
+    <sqlMap resource="ibatis/sqlmap/StockMovementSqlMap.xml"/>
+
+</sqlMapConfig>

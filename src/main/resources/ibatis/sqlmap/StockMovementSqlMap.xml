@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Stock">
+
+    <!-- stock-movement ledger insert; selectKey type="post" writes movement_id back into the map. -->
+    <insert id="insertMovement" parameterClass="java.util.HashMap">
+        INSERT INTO stock_movement (option_id, qty, movement_type, source, created_at)
+        VALUES (#optionId#, #qty#, #movementType#, #source#, #createdAt#)
+        <selectKey keyProperty="movementId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <!-- console history. resultClass HashMap -> UPPERCASE keys
+         (MOVEMENT_ID/OPTION_ID/QTY/MOVEMENT_TYPE/SOURCE/CREATED_AT). -->
+    <select id="findMovements" resultClass="java.util.HashMap">
+        SELECT movement_id, option_id, qty, movement_type, source, created_at
+        FROM stock_movement
+        ORDER BY movement_id DESC
+        LIMIT 200
+    </select>
+
+</sqlMap>

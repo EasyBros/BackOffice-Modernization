@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Admin">
+
+    <!-- mock-auth lookup. resultClass HashMap -> UPPERCASE keys (ADMIN_ID/LOGIN_ID/NAME/ROLE).
+         password is intentionally NOT selected (it is never used for authentication). -->
+    <select id="findByLoginId" parameterClass="java.lang.String" resultClass="java.util.HashMap">
+        SELECT admin_id, login_id, name, role
+        FROM admin_user
+        WHERE login_id = #loginId#
+    </select>
+
+    <!-- staff roster (read-only ops view). resultClass HashMap -> UPPERCASE keys. -->
+    <select id="listAdmins" resultClass="java.util.HashMap">
+        SELECT admin_id, login_id, name, role, created_at
+        FROM admin_user
+        ORDER BY admin_id
+    </select>
+
+</sqlMap>

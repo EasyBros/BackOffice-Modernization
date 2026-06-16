@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Return">
+
+    <!-- Refund-input header select. findOrderHeader (Order namespace) deliberately OMITS pg_tid/approval_no,
+         so the cancel path needs THIS select to obtain pg_tid for MockPaymentGateway.cancel(PG_TID, amount).
+         RAW uppercase result keys: ORDER_ID/MEMBER_ID/STATUS/TOTAL_PRICE/SHIPPING_FEE/VAT/PAY_METHOD/PG_TID/APPROVAL_NO/ORDER_DATE. -->
+    <select id="findOrderForRefund" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT order_id, member_id, status, total_price, shipping_fee, vat,
+               pay_method, pg_tid, approval_no, order_date
+        FROM orders WHERE order_id = #orderId#
+    </select>
+
+    <!-- C2: business logic embedded in SQL. The 7-day window / already-returned / refundability decision
+         AND the restock decision are computed by CASE expressions in the query, not in Java. windowStart =
+         DateUtil.addDays(today, -RETURN_WINDOW_DAYS). The service BRANCHES on ELIGIBILITY/RESTOCK_DECISION:
+         a non-ELIGIBLE result refuses the refund and persists a REJECTED return_request (load-bearing). -->
+    <select id="checkEligibility" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT o.order_id, o.order_date, o.status,
+            CASE WHEN o.status = 2 AND o.order_date &gt;= #windowStart# THEN 'ELIGIBLE'
+                 WHEN o.status = 2 THEN 'WINDOW_EXPIRED'
+                 WHEN o.status &gt;= 5 THEN 'ALREADY_RETURNED'
+                 ELSE 'NOT_REFUNDABLE' END AS eligibility,
+            CASE WHEN o.status = 2 THEN 'Y' ELSE 'N' END AS restock_decision
+        FROM orders o WHERE o.order_id = #orderId#
+    </select>
+
+    <!-- selectKey type="post" writes the generated return_id back into the map under "returnId" -->
+    <insert id="insertReturn" parameterClass="java.util.HashMap">
+        INSERT INTO return_request
+            (order_id, member_id, request_date, status, refund_amount, restock_yn, points_reversed, reason, created_at)
+        VALUES
+            (#orderId#, #memberId#, #requestDate#, #status#, #refundAmount#, #restockYn#, #pointsReversed#, #reason#, #createdAt#)
+        <selectKey keyProperty="returnId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <!-- Return history for the member-facing GET. SQL CASE decodes the return status label (another
+         scattered status-label home, C6). resultClass uppercase keys. -->
+    <select id="findReturnsByMember" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT r.return_id, r.order_id, r.member_id, r.request_date, r.status,
+               r.refund_amount, r.restock_yn, r.points_reversed,
+            CASE r.status WHEN 'REQUESTED' THEN 'Return requested'
+                          WHEN 'REFUNDED' THEN 'Refund completed'
+                          WHEN 'REJECTED' THEN 'Return rejected'
+                          ELSE 'Unknown' END AS status_label
+        FROM return_request r
+        WHERE r.member_id = #memberId#
+        ORDER BY r.return_id DESC
+    </select>
+
+</sqlMap>

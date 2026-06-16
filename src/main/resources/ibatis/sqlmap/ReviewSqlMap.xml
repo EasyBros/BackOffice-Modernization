@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Review">
+
+    <!-- selectKey type="post" writes the generated review_id back into the map under "reviewId". -->
+    <insert id="insertReview" parameterClass="java.util.HashMap">
+        INSERT INTO product_review
+            (product_id, member_id, rating, title, body, verified_yn, created_at)
+        VALUES
+            (#productId#, #memberId#, #rating#, #title#, #body#, #verifiedYn#, #createdAt#)
+        <selectKey keyProperty="reviewId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <!-- review list for a product. resultClass HashMap -> UPPERCASE result keys
+         (REVIEW_ID/MEMBER_ID/RATING/TITLE/BODY/VERIFIED_YN/CREATED_AT). -->
+    <select id="findByProduct" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT review_id, product_id, member_id, rating, title, body, verified_yn, created_at
+        FROM product_review
+        WHERE product_id = #productId#
+        ORDER BY review_id DESC
+    </select>
+
+    <!-- C2: rating aggregation lives in SQL. AVG + COUNT + GROUP BY + HAVING + CASE star-bucketing + a
+         sentiment CASE all compute the response that drives the JSP star bars. HAVING COUNT(*) >= 1 means a
+         product with NO reviews returns an EMPTY result -> service surfaces "no reviews yet" (load-bearing:
+         the buckets/sentiment really come from here, not Java). resultClass HashMap -> UPPERCASE keys
+         (PRODUCT_ID/REVIEW_CNT/AVG_RATING/STAR5..STAR1/SENTIMENT). -->
+    <select id="getRatingSummary" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT r.product_id,
+               COUNT(*) AS review_cnt, AVG(r.rating) AS avg_rating,
+               SUM(CASE WHEN r.rating = 5 THEN 1 ELSE 0 END) AS star5,
+               SUM(CASE WHEN r.rating = 4 THEN 1 ELSE 0 END) AS star4,
+               SUM(CASE WHEN r.rating = 3 THEN 1 ELSE 0 END) AS star3,
+               SUM(CASE WHEN r.rating = 2 THEN 1 ELSE 0 END) AS star2,
+               SUM(CASE WHEN r.rating = 1 THEN 1 ELSE 0 END) AS star1,
+               CASE WHEN AVG(r.rating) &gt;= 4 THEN 'GREAT'
+                    WHEN AVG(r.rating) &gt;= 3 THEN 'GOOD' ELSE 'MIXED' END AS sentiment
+        FROM product_review r
+        WHERE r.product_id = #productId#
+        GROUP BY r.product_id
+        HAVING COUNT(*) &gt;= 1
+    </select>
+
+</sqlMap>

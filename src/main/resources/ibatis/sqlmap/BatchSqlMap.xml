@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Batch">
+
+    <!-- nightly-batch run log insert; selectKey type="post" writes the generated job_log_id back into the map. -->
+    <insert id="insertJobLog" parameterClass="java.util.HashMap">
+        INSERT INTO batch_job_log (job_name, status, started_at, detail)
+        VALUES (#jobName#, #status#, #startedAt#, #detail#)
+        <selectKey keyProperty="jobLogId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <!-- console history (newest first). resultClass HashMap -> UPPERCASE keys
+         (JOB_LOG_ID/JOB_NAME/STATUS/STARTED_AT/DETAIL). LIMIT keeps the console bounded. -->
+    <select id="findJobLogs" resultClass="java.util.HashMap">
+        SELECT job_log_id, job_name, status, started_at, detail
+        FROM batch_job_log
+        ORDER BY job_log_id DESC
+        LIMIT 200
+    </select>
+
+    <!-- optional per-job filter via <dynamic>/<isNotNull> (iBATIS2 syntax, NOT <if>). -->
+    <select id="findJobLogsByName" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT job_log_id, job_name, status, started_at, detail
+        FROM batch_job_log
+        <dynamic prepend="WHERE">
+            <isNotNull prepend="AND" property="jobName">
+                job_name = #jobName#
+            </isNotNull>
+        </dynamic>
+        ORDER BY job_log_id DESC
+        LIMIT 200
+    </select>
+
+</sqlMap>

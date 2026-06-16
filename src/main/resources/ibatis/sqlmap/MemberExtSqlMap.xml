@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="MemberExt">
+
+    <!-- ===== address book ===== -->
+    <insert id="insertAddress" parameterClass="java.util.HashMap">
+        INSERT INTO member_address
+            (member_id, label, recipient, zipcode, address, is_default, created_at)
+        VALUES
+            (#memberId#, #label#, #recipient#, #zipcode#, #address#, #isDefault#, #createdAt#)
+        <selectKey keyProperty="addressId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <!-- resultClass HashMap -> UPPERCASE keys (ADDRESS_ID/MEMBER_ID/LABEL/RECIPIENT/ZIPCODE/ADDRESS/IS_DEFAULT/CREATED_AT) -->
+    <select id="findAddressesByMember" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT address_id, member_id, label, recipient, zipcode, address, is_default, created_at
+        FROM member_address
+        WHERE member_id = #memberId#
+        ORDER BY address_id DESC
+    </select>
+
+    <delete id="deleteAddress" parameterClass="java.util.HashMap">
+        DELETE FROM member_address WHERE address_id = #addressId# AND member_id = #memberId#
+    </delete>
+
+    <!-- ===== wishlist ===== -->
+    <insert id="insertWishlist" parameterClass="java.util.HashMap">
+        INSERT INTO wishlist
+            (member_id, product_id, snapshot_price, created_at)
+        VALUES
+            (#memberId#, #productId#, #snapshotPrice#, #createdAt#)
+        <selectKey keyProperty="wishlistId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <!-- JOIN product -> returns BOTH snapshot_price AND the current price + name (WishlistBiz compares them).
+         resultClass HashMap -> UPPERCASE keys (WISHLIST_ID/MEMBER_ID/PRODUCT_ID/SNAPSHOT_PRICE/PRICE/NAME/CATEGORY/STATUS/CREATED_AT). -->
+    <select id="findWishlistByMember" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT w.wishlist_id, w.member_id, w.product_id, w.snapshot_price, w.created_at,
+               p.price, p.name, p.category, p.status
+        FROM wishlist w
+        JOIN product p ON p.product_id = w.product_id
+        WHERE w.member_id = #memberId#
+        ORDER BY w.wishlist_id DESC
+    </select>
+
+    <delete id="deleteWishlist" parameterClass="java.util.HashMap">
+        DELETE FROM wishlist WHERE wishlist_id = #wishlistId# AND member_id = #memberId#
+    </delete>
+
+    <!-- ===== recently viewed ===== -->
+    <insert id="insertRecentView" parameterClass="java.util.HashMap">
+        INSERT INTO recent_view (member_id, product_id, viewed_at)
+        VALUES (#memberId#, #productId#, #viewedAt#)
+    </insert>
+
+    <!-- top-N recently viewed for the member (product JOIN for name/price).
+         resultClass HashMap -> UPPERCASE keys (VIEW_ID/MEMBER_ID/PRODUCT_ID/NAME/PRICE/VIEWED_AT). -->
+    <select id="findRecentViewsByMember" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT rv.view_id, rv.member_id, rv.product_id, p.name, p.price, rv.viewed_at
+        FROM recent_view rv
+        JOIN product p ON p.product_id = rv.product_id
+        WHERE rv.member_id = #memberId#
+        ORDER BY rv.view_id DESC
+        LIMIT #limit#
+    </select>
+
+</sqlMap>

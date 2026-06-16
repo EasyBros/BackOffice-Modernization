@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Seller">
+
+    <!-- seller roster (read-only). resultClass HashMap -> UPPERCASE keys
+         (SELLER_ID/NAME/COMMISSION_RATE/BANK_ACCOUNT/BIZ_REG_NO/CREATED_AT). -->
+    <select id="findAllSellers" resultClass="java.util.HashMap">
+        SELECT seller_id, name, commission_rate, bank_account, biz_reg_no, created_at
+        FROM seller
+        ORDER BY seller_id
+    </select>
+
+    <select id="findSellerById" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT seller_id, name, commission_rate, bank_account, biz_reg_no, created_at
+        FROM seller
+        WHERE seller_id = #sellerId#
+    </select>
+
+    <!-- commission-weave + settlement helper: resolve a product's seller commission rate.
+         LEFT JOIN so the product row is NEVER dropped; sellerless products yield 0.
+         resultClass Integer (single scalar COMMISSION_RATE). -->
+    <select id="findCommissionByProductId" parameterClass="long" resultClass="java.lang.Integer">
+        SELECT COALESCE(s.commission_rate, 0) AS commission_rate
+        FROM product p
+        LEFT JOIN seller s ON s.seller_id = p.seller_id
+        WHERE p.product_id = #productId#
+    </select>
+
+</sqlMap>

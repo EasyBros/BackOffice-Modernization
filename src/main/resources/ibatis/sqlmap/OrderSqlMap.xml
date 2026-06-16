@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Order">
+
+    <insert id="insertOrder" parameterClass="java.util.HashMap">
+        INSERT INTO orders (member_id, order_date, status, total_price, shipping_fee, vat, pay_method, pg_tid, approval_no, zipcode, address)
+        VALUES (#memberId#, #orderDate#, #status#, #totalPrice#, #shippingFee#, #vat#, #payMethod#, #pgTid#, #approvalNo#, #zipcode#, #address#)
+        <selectKey keyProperty="orderId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <insert id="insertOrderItem" parameterClass="java.util.HashMap">
+        INSERT INTO order_item (order_id, option_id, qty, unit_price)
+        VALUES (#orderId#, #optionId#, #qty#, #unitPrice#)
+    </insert>
+
+    <update id="updateStatus" parameterClass="java.util.HashMap">
+        UPDATE orders SET status = #status# WHERE order_id = #orderId#
+    </update>
+
+    <select id="findOrdersByMember" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT order_id, order_date, status, total_price,
+            CASE status WHEN 1 THEN 'PLACED' WHEN 2 THEN 'PAID' WHEN 3 THEN 'SHIPPED'
+                        WHEN 4 THEN 'CANCELLED' ELSE 'UNKNOWN' END AS status_label
+        FROM orders WHERE member_id = #memberId#
+        ORDER BY order_date DESC, order_id DESC
+    </select>
+
+    <select id="findOrdersByDateRange" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT order_id, member_id, order_date, status, total_price
+        FROM orders
+        WHERE order_date &gt;= #fromYmd# AND order_date &lt;= #toYmd#
+        ORDER BY order_date DESC, order_id DESC
+    </select>
+
+    <select id="findOrderItemsByOrderId" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT oi.order_item_id, oi.order_id, oi.option_id, oi.qty, oi.unit_price,
+               po.option_name, p.name AS product_name,
+               (oi.qty * oi.unit_price) AS line_amount
+        FROM order_item oi
+        JOIN product_option po ON po.option_id = oi.option_id
+        JOIN product p ON p.product_id = po.product_id
+        WHERE oi.order_id = #orderId#
+        ORDER BY oi.order_item_id
+    </select>
+
+    <select id="findOrderHeader" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT o.order_id, o.order_date, o.status, o.total_price, o.shipping_fee, o.vat, o.pay_method,
+               o.member_id, m.name AS member_name, m.grade AS member_grade
+        FROM orders o JOIN member m ON m.member_id = o.member_id
+        WHERE o.order_id = #orderId#
+    </select>
+
+    <select id="countOrdersByMember" parameterClass="long" resultClass="java.lang.Integer">
+        SELECT COUNT(*) FROM orders WHERE member_id = #memberId#
+    </select>
+
+    <select id="findRecentPaidOrders" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT order_id, member_id, order_date, total_price
+        FROM orders WHERE status = 2
+        ORDER BY order_id DESC
+        LIMIT #limit# OFFSET #offset#
+    </select>
+
+    <select id="salesDaily" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT order_date, COUNT(*) AS order_cnt, SUM(total_price) AS revenue, AVG(total_price) AS avg_ticket
+        FROM orders
+        WHERE status = 2 AND order_date &gt;= #fromYmd# AND order_date &lt;= #toYmd#
+        GROUP BY order_date ORDER BY order_date
+    </select>
+
+    <select id="salesByCategory" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT p.category, SUM(oi.qty) AS units, SUM(oi.qty * oi.unit_price) AS revenue
+        FROM order_item oi
+        JOIN orders o ON o.order_id = oi.order_id
+        JOIN product_option po ON po.option_id = oi.option_id
+        JOIN product p ON p.product_id = po.product_id
+        WHERE o.status = 2
+        GROUP BY p.category
+        HAVING SUM(oi.qty * oi.unit_price) &gt; #minRevenue#
+        ORDER BY revenue DESC
+    </select>
+
+    <select id="salesByGrade" resultClass="java.util.HashMap">
+        SELECT m.grade, COUNT(o.order_id) AS order_cnt, COALESCE(SUM(o.total_price),0) AS revenue
+        FROM orders o JOIN member m ON m.member_id = o.member_id
+        WHERE o.status = 2
+        GROUP BY m.grade ORDER BY m.grade
+    </select>
+
+    <select id="salesByPayMethod" resultClass="java.util.HashMap">
+        SELECT pay_method, COUNT(*) AS order_cnt, COALESCE(SUM(total_price),0) AS revenue
+        FROM orders WHERE status = 2
+        GROUP BY pay_method ORDER BY revenue DESC
+    </select>
+
+    <select id="topSpenders" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT m.member_id, m.name, t.spend
+        FROM member m
+        JOIN (SELECT member_id, SUM(total_price) AS spend FROM orders WHERE status = 2 GROUP BY member_id) t
+          ON t.member_id = m.member_id
+        ORDER BY t.spend DESC
+        LIMIT #limit#
+    </select>
+
+    <select id="monthlyRevenue" resultClass="java.util.HashMap">
+        SELECT SUBSTR(order_date,1,6) AS ym, SUM(total_price) AS revenue, COUNT(*) AS cnt
+        FROM orders WHERE status = 2
+        GROUP BY SUBSTR(order_date,1,6) ORDER BY ym
+    </select>
+
+    <insert id="insertAudit" parameterClass="java.util.HashMap">
+        INSERT INTO order_audit (member_id, order_date, channel, payload, created_at)
+        VALUES (#memberId#, #orderDate#, 'AUDIT', #payload#, #createdAt#)
+    </insert>
+
+    <insert id="insertNotification" parameterClass="java.util.HashMap">
+        INSERT INTO order_audit (member_id, order_date, channel, payload, created_at)
+        VALUES (#memberId#, #orderDate#, 'PUSH', #payload#, #createdAt#)
+    </insert>
+
+    <!-- Phase 2 (A): verified-purchase back-reference for ReviewBiz. Counts PAID (status=2) purchases of a
+         given product by a given member, via the same oi -> orders -> product_option join salesByCategory uses.
+         Business logic (the status=2 gate + product join) lives in SQL (C2); ReviewBiz BRANCHES on the count
+         (0 -> review refused). data.sql seeds NO orders, so this returns 0 until a runtime POST /orders. -->
+    <select id="countPaidPurchaseOfProduct" parameterClass="java.util.HashMap" resultClass="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM order_item oi
+        JOIN orders o ON o.order_id = oi.order_id
+        JOIN product_option po ON po.option_id = oi.option_id
+        WHERE o.member_id = #memberId# AND po.product_id = #productId# AND o.status = 2
+    </select>
+
+</sqlMap>

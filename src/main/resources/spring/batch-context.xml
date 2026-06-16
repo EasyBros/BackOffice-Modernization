@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:task="http://www.springframework.org/schema/task"
+       xsi:schemaLocation="
+         http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
+         http://www.springframework.org/schema/task http://www.springframework.org/schema/task/spring-task.xsd">
+
+    <!-- Phase 5 SPINE. Spring 3.2.18's BUILT-IN task: namespace (org.springframework.scheduling.config.
+         TaskNamespaceHandler, bundled in spring-context since 3.0 -> ZERO new Maven deps; NO Quartz, NO Spring
+         Batch). This file is imported by applicationContext.xml (ROOT context) so the scheduler lives next to the
+         services/biz/dao the jobs re-enter (C3/C4 from a non-controller entry point). The job beans are created by
+         the component-scan in applicationContext.xml (base-package now includes com.shopmall.batch); each ref
+         below is the default bean name (lower-camel class name).
+
+         ⚠️ TOP RISK MITIGATION (SCHEDULER-FIRE-DURING-BASELINE): EVERY cron fires at NIGHT (03:00-04:15), so on a
+         fresh container the baseline is measured a few seconds after startup BEFORE any job fires -> grade/point/
+         coupon/stock sweeps never run at boot -> 4 order totals / products=14 / search 1/3/1 stay byte-identical.
+         The SAME deterministic run() is callable on demand from /admin/batch for the post-batch regression. -->
+    <task:scheduler id="shopBatchScheduler" pool-size="2"/>
+
+    <task:scheduled-tasks scheduler="shopBatchScheduler">
+        <task:scheduled ref="gradeRecomputeJob"   method="run" cron="0 0 3 * * *"/>    <!-- 03:00 nightly -->
+        <task:scheduled ref="pointExpiryJob"       method="run" cron="0 10 3 * * *"/>  <!-- 03:10 -->
+        <task:scheduled ref="couponExpiryJob"      method="run" cron="0 20 3 * * *"/>  <!-- 03:20 -->
+        <task:scheduled ref="lowStockAlertJob"     method="run" cron="0 30 3 * * *"/>  <!-- 03:30 -->
+        <task:scheduled ref="settlementCloseJob"   method="run" cron="0 40 3 * * *"/>  <!-- 03:40 -->
+        <task:scheduled ref="notificationRetryJob" method="run" cron="0 50 3 * * *"/>  <!-- 03:50 -->
+        <task:scheduled ref="pgReconcileJob"       method="run" cron="0 0 4 * * *"/>   <!-- 04:00 -->
+        <task:scheduled ref="erpStockFeedJob"      method="run" cron="0 15 4 * * *"/>  <!-- 04:15 -->
+    </task:scheduled-tasks>
+
+</beans>

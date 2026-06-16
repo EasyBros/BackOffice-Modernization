@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Qna">
+
+    <!-- selectKey type="post" writes the generated qna_id back into the map under "qnaId".
+         answer_body is left NULL on insert -> the row is PENDING. -->
+    <insert id="insertQna" parameterClass="java.util.HashMap">
+        INSERT INTO product_qna
+            (product_id, member_id, question, secret_yn, asked_at)
+        VALUES
+            (#productId#, #memberId#, #question#, #secretYn#, #askedAt#)
+        <selectKey keyProperty="qnaId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <update id="updateAnswer" parameterClass="java.util.HashMap">
+        UPDATE product_qna
+        SET answer_body = #answerBody#, answered_at = #answeredAt#
+        WHERE qna_id = #qnaId#
+    </update>
+
+    <!-- C2: answered/pending decoded in SQL via CASE (mirror of Order.findOrdersByMember status CASE).
+         resultClass HashMap -> UPPERCASE keys (QNA_ID/MEMBER_ID/QUESTION/ANSWER_BODY/STATUS_LABEL/ASKED_AT/ANSWERED_AT). -->
+    <select id="findByProduct" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT qna_id, product_id, member_id, question, answer_body, secret_yn, asked_at, answered_at,
+            CASE WHEN answer_body IS NULL THEN 'PENDING' ELSE 'ANSWERED' END AS status_label
+        FROM product_qna
+        WHERE product_id = #productId#
+        ORDER BY qna_id DESC
+    </select>
+
+</sqlMap>

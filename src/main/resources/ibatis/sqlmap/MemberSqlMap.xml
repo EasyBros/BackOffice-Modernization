@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Member">
+
+    <!-- RAW uppercase result (rule A): code reads MEMBER_ID/LOGIN_ID/NAME/GRADE/POINT -->
+    <select id="findById" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT member_id, login_id, name, grade, point FROM member WHERE member_id = #id#
+    </select>
+
+    <select id="findByLoginId" parameterClass="java.lang.String" resultClass="java.util.HashMap">
+        SELECT member_id, login_id, name, grade, point FROM member WHERE login_id = #loginId#
+    </select>
+
+    <insert id="insert" parameterClass="java.util.HashMap">
+        INSERT INTO member (login_id, name, grade, point) VALUES (#loginId#, #name#, 'C', 0)
+        <selectKey keyProperty="memberId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <update id="deductPoint" parameterClass="java.util.HashMap">
+        UPDATE member SET point = point - #usePoint# WHERE member_id = #memberId#
+    </update>
+
+    <update id="earnPoint" parameterClass="java.util.HashMap">
+        UPDATE member SET point = point + #earnPoint# WHERE member_id = #memberId#
+    </update>
+
+    <update id="recomputeGrade" parameterClass="long">
+        UPDATE member SET grade =
+            (SELECT CASE WHEN COALESCE(SUM(o.total_price),0) &gt;= 1000000 THEN 'A'
+                         WHEN COALESCE(SUM(o.total_price),0) &gt;= 300000 THEN 'B'
+                         ELSE 'C' END
+             FROM orders o WHERE o.member_id = #memberId# AND o.status = 2)
+        WHERE member_id = #memberId#
+    </update>
+
+    <select id="findGradeBenefit" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT grade,
+               CASE grade WHEN 'A' THEN 5 WHEN 'B' THEN 2 ELSE 0 END AS point_rate_pct,
+               CASE grade WHEN 'A' THEN 0 WHEN 'B' THEN 2500 ELSE 3000 END AS base_ship_fee
+        FROM member WHERE member_id = #memberId#
+    </select>
+
+    <select id="findPointSummary" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT m.member_id, m.point AS current_point,
+               COALESCE(SUM(CASE WHEN o.status = 2 THEN o.total_price * 1 / 100 ELSE 0 END),0) AS lifetime_earned_est,
+               COUNT(o.order_id) AS order_cnt
+        FROM member m LEFT JOIN orders o ON o.member_id = m.member_id
+        WHERE m.member_id = #memberId#
+        GROUP BY m.member_id, m.point
+    </select>
+
+    <select id="findLifetimeSpend" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT COALESCE(SUM(total_price),0) AS spend
+        FROM orders WHERE member_id = #memberId# AND status = 2
+    </select>
+
+    <select id="sumPaidSpend" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT COALESCE(SUM(total_price),0) AS lifetime_spend, COUNT(*) AS paid_count
+        FROM orders WHERE member_id = #memberId# AND status = 2
+    </select>
+
+    <select id="findMembersByGrade" parameterClass="java.lang.String" resultClass="java.util.HashMap">
+        SELECT member_id, login_id, name, grade, point
+        FROM member WHERE grade = #grade# ORDER BY point DESC
+    </select>
+
+    <update id="addPoint" parameterClass="java.util.HashMap">
+        UPDATE member SET point = point + #delta# WHERE member_id = #memberId#
+    </update>
+
+    <select id="findGradeDistribution" resultClass="java.util.HashMap">
+        SELECT grade, COUNT(*) AS cnt, AVG(point) AS avg_point
+        FROM member GROUP BY grade ORDER BY grade
+    </select>
+
+    <update id="earnPointWithCap" parameterClass="java.util.HashMap">
+        UPDATE member SET point = point + LEAST(#earnPoint#, 30000) WHERE member_id = #memberId#
+    </update>
+
+</sqlMap>

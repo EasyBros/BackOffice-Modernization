@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Notification">
+
+    <!-- dispatch fan-out log insert; selectKey type="post" writes notification_id back into the map. -->
+    <insert id="insertLog" parameterClass="java.util.HashMap">
+        INSERT INTO notification_log (channel, target, payload, status, retry_cnt, created_at)
+        VALUES (#channel#, #target#, #payload#, #status#, #retryCnt#, #createdAt#)
+        <selectKey keyProperty="notificationId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <!-- dead-letter sweep source: rows the fan-out failed to deliver. resultClass HashMap -> UPPERCASE keys
+         (NOTIFICATION_ID/CHANNEL/TARGET/PAYLOAD/STATUS/RETRY_CNT). -->
+    <select id="findFailed" resultClass="java.util.HashMap">
+        SELECT notification_id, channel, target, payload, status, retry_cnt, created_at
+        FROM notification_log
+        WHERE status = 'FAILED'
+        ORDER BY notification_id
+    </select>
+
+    <update id="updateStatus" parameterClass="java.util.HashMap">
+        UPDATE notification_log SET status = #status#, retry_cnt = #retryCnt#
+        WHERE notification_id = #notificationId#
+    </update>
+
+    <select id="findRecentLogs" resultClass="java.util.HashMap">
+        SELECT notification_id, channel, target, payload, status, retry_cnt, created_at
+        FROM notification_log
+        ORDER BY notification_id DESC
+        LIMIT 200
+    </select>
+
+</sqlMap>

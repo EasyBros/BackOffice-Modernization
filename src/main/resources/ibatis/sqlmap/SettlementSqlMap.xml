@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE sqlMap PUBLIC "-//ibatis.apache.org//DTD SQL Map 2.0//EN"
+  "http://ibatis.apache.org/dtd/sql-map-2.dtd">
+<sqlMap namespace="Settlement">
+
+    <!-- ===== C2: per-seller gross aggregation (salesByCategory pattern, GROUP BY swapped to seller). =====
+         Heavy business logic in SQL: status=2 (PAID) gate + date BETWEEN + multi-JOIN + GROUP BY + HAVING.
+         resultClass HashMap -> UPPERCASE keys (SELLER_ID/SELLER_NAME/COMMISSION_RATE/UNITS/GROSS).
+         Optional sellerId filter via <dynamic>/<isNotNull> (iBATIS2 syntax, NOT <if>). -->
+    <select id="grossBySeller" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT s.seller_id AS seller_id, s.name AS seller_name, s.commission_rate AS commission_rate,
+               SUM(oi.qty) AS units, SUM(oi.qty * oi.unit_price) AS gross
+        FROM order_item oi
+        JOIN orders o ON o.order_id = oi.order_id
+        JOIN product_option po ON po.option_id = oi.option_id
+        JOIN product p ON p.product_id = po.product_id
+        JOIN seller s ON s.seller_id = p.seller_id
+        WHERE o.status = 2
+          AND o.order_date &gt;= #fromYmd#
+          AND o.order_date &lt;= #toYmd#
+        <dynamic prepend="">
+            <isNotNull prepend="AND" property="sellerId">
+                s.seller_id = #sellerId#
+            </isNotNull>
+        </dynamic>
+        GROUP BY s.seller_id, s.name, s.commission_rate
+        HAVING SUM(oi.qty * oi.unit_price) &gt; #minGross#
+        ORDER BY gross DESC
+    </select>
+
+    <!-- ===== producer->consumer: aggregate the COMMISSION payloads that placeOrder persisted to order_audit.
+         Counts the AUDIT rows whose payload starts with 'COMMISSION' in the period. This proves the checkout
+         side-write is genuinely consumed by settlement (load-bearing, not hollow). resultClass HashMap ->
+         UPPERCASE keys (AUDIT_COUNT). Period filter on order_date (yyyyMMdd VARCHAR8). ===== -->
+    <select id="commissionAuditCount" parameterClass="java.util.HashMap" resultClass="java.util.HashMap">
+        SELECT COUNT(*) AS audit_count
+        FROM order_audit
+        WHERE channel = 'AUDIT'
+          AND payload LIKE 'COMMISSION%'
+          AND order_date &gt;= #fromYmd#
+          AND order_date &lt;= #toYmd#
+    </select>
+
+    <!-- settlement header insert; selectKey type="post" writes the generated settlement_id back into the map. -->
+    <insert id="insertSettlement" parameterClass="java.util.HashMap">
+        INSERT INTO settlement (seller_id, period_from, period_to, gross_sales, commission_amt, pg_fee,
+                                vat_withholding, net_payout, status, payout_tid, created_at)
+        VALUES (#sellerId#, #periodFrom#, #periodTo#, #grossSales#, #commissionAmt#, #pgFee#,
+                #vatWithholding#, #netPayout#, #status#, #payoutTid#, #createdAt#)
+        <selectKey keyProperty="settlementId" resultClass="long" type="post">
+            SELECT lastval()
+        </selectKey>
+    </insert>
+
+    <insert id="insertSettlementLine" parameterClass="java.util.HashMap">
+        INSERT INTO settlement_line (settlement_id, seller_id, order_id, line_gross, line_commission, created_at)
+        VALUES (#settlementId#, #sellerId#, #orderId#, #lineGross#, #lineCommission#, #createdAt#)
+    </insert>
+
+    <!-- settlement list (newest first). resultClass HashMap -> UPPERCASE keys. seller name joined for display. -->
+    <select id="findSettlements" resultClass="java.util.HashMap">
+        SELECT st.settlement_id, st.seller_id, s.name AS seller_name, st.period_from, st.period_to,
+               st.gross_sales, st.commission_amt, st.pg_fee, st.vat_withholding, st.net_payout,
+               st.status, st.payout_tid, st.created_at
+        FROM settlement st
+        LEFT JOIN seller s ON s.seller_id = st.seller_id
+        ORDER BY st.settlement_id DESC
+    </select>
+
+    <select id="findSettlementById" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT st.settlement_id, st.seller_id, s.name AS seller_name, st.period_from, st.period_to,
+               st.gross_sales, st.commission_amt, st.pg_fee, st.vat_withholding, st.net_payout,
+               st.status, st.payout_tid, st.created_at
+        FROM settlement st
+        LEFT JOIN seller s ON s.seller_id = st.seller_id
+        WHERE st.settlement_id = #settlementId#
+    </select>
+
+    <select id="findSettlementLines" parameterClass="long" resultClass="java.util.HashMap">
+        SELECT settlement_line_id, settlement_id, seller_id, order_id, line_gross, line_commission, created_at
+        FROM settlement_line
+        WHERE settlement_id = #settlementId#
+        ORDER BY settlement_line_id
+    </select>
+
+    <update id="updateSettlementStatus" parameterClass="java.util.HashMap">
+        UPDATE settlement SET status = #status#, payout_tid = #payoutTid#
+        WHERE settlement_id = #settlementId#
+    </update>
+
+</sqlMap>
