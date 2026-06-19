@@ -1,5 +1,6 @@
 package com.shopmall.biz;
 
+import com.shopmall.biz.callback.RestockEligibleCallback;
 import com.shopmall.dao.MemberDao;
 import com.shopmall.pg.MockPaymentGateway;
 import com.shopmall.service.OrderService;
@@ -18,7 +19,7 @@ import java.util.Map;
  * the cycle callback, not by the service alone.
  */
 @Component
-public class ReturnBiz {
+public class ReturnBiz implements RestockEligibleCallback {
     private static final org.apache.log4j.Logger LOG = org.apache.log4j.Logger.getLogger(ReturnBiz.class);
 
     @Autowired private InventoryBiz inventoryBiz;       // reverse mutual cycle
@@ -45,7 +46,7 @@ public class ReturnBiz {
 
         // enter the REVERSE cycle: InventoryBiz contributes restockEligible, then calls BACK into
         // recomputeRefundAfterRestock (below) which is the sole writer of the final restock decision.
-        inventoryBiz.confirmRestockEligible(ctx);
+        inventoryBiz.confirmRestockEligible(ctx, this);
 
         // POINT REVERSAL (real value change; mirror of forward deductPoint + earnPointWithCap):
         //   re-credit the points the buyer SPENT, and claw back the points the order EARNED.
@@ -78,6 +79,11 @@ public class ReturnBiz {
         LOG.info("processReturn orderId=" + orderId + " refundAmount=" + refundAmount
                 + " restockApplied=" + ctx.get("restockApplied") + " pointsReversed=" + pointsReversed
                 + " cancelTid=" + cancelRes.get("cancelTid"));
+    }
+
+    @Override
+    public void onRestockEligibleComplete(Map<String,Object> ctx) {
+        recomputeRefundAfterRestock(ctx);
     }
 
     // REVERSE-CYCLE CALLBACK (invoked by InventoryBiz.confirmRestockEligible). Sole writer of the FINAL

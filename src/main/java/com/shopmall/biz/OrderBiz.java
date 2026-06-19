@@ -1,5 +1,6 @@
 package com.shopmall.biz;
 
+import com.shopmall.biz.callback.PromoHoldCallback;
 import com.shopmall.dao.CouponDao;
 import com.shopmall.dao.MemberDao;
 import com.shopmall.service.OrderService;
@@ -23,7 +24,7 @@ import java.util.Map;
  * NotificationBiz so reward accrual happens exactly once per paid order.
  */
 @Component
-public class OrderBiz {
+public class OrderBiz implements PromoHoldCallback {
     private static final org.apache.log4j.Logger LOG = org.apache.log4j.Logger.getLogger(OrderBiz.class);
 
     @Autowired private CouponDao couponDao;
@@ -52,7 +53,7 @@ public class OrderBiz {
 
         // drive the cycle UNCONDITIONALLY (even with no coupons) so the final discount is always
         // derived inside recomputeAfterHold — including the expired/no-coupon baseline cases (C5, C6).
-        inventoryBiz.flagPromoHold(ctx);   // -> InventoryBiz.flagPromoHold -> OrderBiz.recomputeAfterHold
+        inventoryBiz.flagPromoHold(ctx, this);   // callback: this.onPromoHoldComplete -> recomputeAfterHold
 
         Object finalDiscount = ctx.get("discount");
         if (finalDiscount == null) {
@@ -143,6 +144,11 @@ public class OrderBiz {
         }
         LOG.debug("earnPoint memberId=" + memberId + " payAmount=" + payAmount
                 + " gradeRatePct=" + gradeRatePct + " earned=" + earned);
+    }
+
+    @Override
+    public void onPromoHoldComplete(Map<String,Object> ctx) {
+        recomputeAfterHold(ctx);
     }
 
     // cycle callback and the SOLE writer of ctx "discount" AND the SOLE site of the coupon computation.

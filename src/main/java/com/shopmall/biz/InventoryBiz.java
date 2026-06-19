@@ -1,5 +1,7 @@
 package com.shopmall.biz;
 
+import com.shopmall.biz.callback.PromoHoldCallback;
+import com.shopmall.biz.callback.RestockEligibleCallback;
 import com.shopmall.dao.ProductDao;
 import com.shopmall.service.ProductService;
 import com.shopmall.vo.ProductVO;
@@ -15,8 +17,6 @@ public class InventoryBiz {
 
     @Autowired private ProductDao productDao;
     @Autowired private ProductService productService;   // Biz -> Service (back-edge)
-    @Autowired private OrderBiz orderBiz;                // mutual cycle with OrderBiz
-    @Autowired private ReturnBiz returnBiz;              // REVERSE mutual cycle with ReturnBiz (RMA)
 
     // relocated stock-deduction loop (was inline in OrderServiceImpl)
     @SuppressWarnings("unchecked")
@@ -60,11 +60,11 @@ public class InventoryBiz {
     // input only it can know: whether the order is in a promo-eligible inventory state. recomputeAfterHold
     // uses this to decide whether a coupon discount is honored at all. The flag is written into ctx and is
     // genuinely consequential — an order whose line items are not all on-sale gets its discount zeroed.
-    public void flagPromoHold(Map<String,Object> ctx) {
+    public void flagPromoHold(Map<String,Object> ctx, PromoHoldCallback callback) {
         boolean promoEligible = promoStockEligible(ctx);
         ctx.put("promoStockEligible", Boolean.valueOf(promoEligible));
         LOG.debug("promo hold flagged for order ctx, promoStockEligible=" + promoEligible);
-        orderBiz.recomputeAfterHold(ctx);   // OrderBiz <-> InventoryBiz bidirectional
+        callback.onPromoHoldComplete(ctx);
     }
 
     // Promo eligibility gate the rest of the order math cannot evaluate on its own: a coupon promotion is
@@ -94,7 +94,7 @@ public class InventoryBiz {
     // ReturnBiz.recomputeRefundAfterRestock (the sole writer of the FINAL restock decision + refundAmount).
     // Deleting this edge leaves ctx "restockEligible" unset -> recomputeRefundAfterRestock throws -> no refund.
     @SuppressWarnings("unchecked")
-    public void confirmRestockEligible(Map<String,Object> ctx) {
+    public void confirmRestockEligible(Map<String,Object> ctx, RestockEligibleCallback callback) {
         List<Map<String,Object>> lineItems = (List<Map<String,Object>>) ctx.get("lineItems");
         boolean allEligible = true;
         if (lineItems == null || lineItems.isEmpty()) {
@@ -105,8 +105,6 @@ public class InventoryBiz {
                 ProductVO product = productService.getProduct(pid);
                 boolean onSale = product != null && "ON_SALE".equals(product.getStatus());
                 if (!onSale) {
-                    // a SOLD_OUT product's stock is NOT re-added (legacy policy: discontinued SKUs are not
-                    // returned to sellable inventory). Genuinely can be false: data.sql seeds SOLD_OUT products.
                     LOG.warn("restock hold: product " + pid + " not ON_SALE status="
                             + (product == null ? "UNKNOWN" : product.getStatus()));
                     allEligible = false;
@@ -115,7 +113,7 @@ public class InventoryBiz {
         }
         ctx.put("restockEligible", Boolean.valueOf(allEligible));
         LOG.debug("confirmRestockEligible restockEligible=" + allEligible);
-        returnBiz.recomputeRefundAfterRestock(ctx);   // ReturnBiz <-> InventoryBiz reverse cycle callback
+        callback.onRestockEligibleComplete(ctx);
     }
 
     // Mirror of reserveStock. Re-adds the deducted stock for each returned line item. Gated by the
