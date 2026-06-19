@@ -12,8 +12,8 @@
 | 종료 조건 | 상태 |
 |-----------|------|
 | 주요 비즈니스 흐름 통합 테스트 존재 및 green | ✅ 13 tests, 0 failures (2026-06-19 확인) |
-| 순환 의존 단방향 정리 | 미착수 |
-| Controller→DAO 직접 호출 제거 | 미착수 |
+| 순환 의존 단방향 정리 | ✅ Strategy 패턴 적용, OrderBiz↔InventoryBiz↔ReturnBiz 단방향화 완료 |
+| Controller→DAO 직접 호출 제거 | ✅ OrderController/CartController/ProductController/AdminController/MyOrderController 서비스 경유 전환 완료 |
 
 ### 작업 이력
 
@@ -28,11 +28,18 @@
   - Branch: `phase1/characterization-tests` → PR #1 open
   - 대기: Java 환경에서 `./mvnw test` 실행하여 green 확인 필요
 
-### 다음 작업 (Phase 1 잔여)
+- **2026-06-19** — 순환 의존 해소 (OrderBiz↔InventoryBiz↔ReturnBiz)
+  - Strategy 패턴: PromoHoldCallback, RestockEligibleCallback 인터페이스 추출
+  - InventoryBiz에서 OrderBiz/ReturnBiz @Autowired 제거 → 단방향 의존
+  - 13/13 tests green 확인
+- **2026-06-19** — Controller→DAO 직접 호출 제거
+  - OrderController, CartController, ProductController, AdminController, MyOrderController
+  - ProductService/OrderService에 위임 메서드 추가
+  - 13/13 tests green 확인
 
-1. **테스트 green 확인** — Java 8+ 설치 후 `./mvnw test` 실행, 실패 시 기대값 조정
-2. **순환 의존 해소** — OrderBiz ↔ InventoryBiz ↔ ReturnBiz 단방향 정리
-3. **Controller→DAO 직접 호출 제거** — OrderController의 ProductDao 직접 참조 제거
+### Phase 1 완료 상태
+
+**모든 종료 조건 달성. Phase 2 진입 가능.**
 
 ---
 
