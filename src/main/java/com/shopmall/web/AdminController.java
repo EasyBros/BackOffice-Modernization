@@ -3,10 +3,9 @@ package com.shopmall.web;
 import com.shopmall.common.util.AdminReportExporter;
 import com.shopmall.common.util.ValidationUtil;
 import com.shopmall.dao.AdminDao;
-import com.shopmall.dao.OrderDao;
-import com.shopmall.dao.ProductDao;
 import com.shopmall.service.AdminProductService;
 import com.shopmall.service.OrderService;
+import com.shopmall.service.ProductService;
 import com.shopmall.service.SalesReportService;
 import com.shopmall.vo.ProductOptionVO;
 import com.shopmall.vo.ProductVO;
@@ -39,11 +38,10 @@ public class AdminController {
     private static final org.apache.log4j.Logger LOG = org.apache.log4j.Logger.getLogger(AdminController.class);
 
     @Autowired private AdminDao adminDao;
-    @Autowired private ProductDao productDao;            // C4: DAO injected directly into the controller
-    @Autowired private OrderDao orderDao;                // C4
+    @Autowired private ProductService productService;
     @Autowired private SalesReportService salesReportService;
     @Autowired private AdminProductService adminProductService;
-    @Autowired private OrderService orderService;        // reuse updateOrderStatus (no new math)
+    @Autowired private OrderService orderService;
 
     // ---- guard helper (in-handler session check; insecure-by-design) ----
     private boolean authed(HttpSession session) {
@@ -140,8 +138,8 @@ public class AdminController {
         p.put("limit", Integer.valueOf(100));
         p.put("offset", Integer.valueOf(0));
         // READ only (seed untouched). findProductsPaged returns ON_SALE; SOLD_OUT created at runtime show via edit.
-        model.addAttribute("products", productDao.findProductsPaged(p));
-        model.addAttribute("onSaleCount", Integer.valueOf(productDao.countOnSale()));
+        model.addAttribute("products", productService.getProductsPaged(0, 100));
+        model.addAttribute("onSaleCount", Integer.valueOf(productService.countOnSale()));
         model.addAttribute("navTab", "products");
         return "admin/productList";
     }
@@ -156,8 +154,9 @@ public class AdminController {
     @RequestMapping(value = "/admin/products/{id}/edit", method = RequestMethod.GET)
     public String productEditForm(@PathVariable("id") long id, Model model, HttpSession session) {
         if (!authed(session)) return "redirect:/admin/login";
-        ProductVO product = productDao.findById(id);
-        List<ProductOptionVO> options = productDao.findOptionsByProductId(id);
+        ProductVO product = productService.getProduct(id);
+        @SuppressWarnings("unchecked")
+        java.util.List<ProductOptionVO> options = (java.util.List<ProductOptionVO>) productService.getProductDetail(id).get("options");
         model.addAttribute("product", product);
         model.addAttribute("options", options);
         model.addAttribute("navTab", "products");
@@ -229,7 +228,7 @@ public class AdminController {
         Map<String, Object> p = new HashMap<String, Object>();
         p.put("fromYmd", ValidationUtil.isBlank(from) ? "20000101" : from);
         p.put("toYmd", ValidationUtil.isBlank(to) ? "99991231" : to);
-        model.addAttribute("orders", orderDao.findOrdersByDateRange(p));
+        model.addAttribute("orders", orderService.findOrdersByDateRange(p));
         model.addAttribute("navTab", "orders");
         return "admin/orderQueue";
     }

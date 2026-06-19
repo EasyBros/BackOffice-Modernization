@@ -13,4 +13,7 @@ public interface OrderService {
 
     // admin fulfillment/cancellation: writes status 3 (SHIPPED) / 4 (CANCELLED); returns the updated header
     java.util.Map<String, Object> updateOrderStatus(long orderId, int status);
+
+    int countOrdersByMember(long memberId);
+    java.util.List<java.util.Map<String, Object>> findOrdersByDateRange(java.util.Map<String, Object> params);
 }

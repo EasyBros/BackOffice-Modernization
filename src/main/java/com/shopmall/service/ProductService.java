@@ -14,4 +14,6 @@ public interface ProductService {
     List<Map<String, Object>> getTopSellers(int n);
     List<Map<String, Object>> getLowStock(int threshold);
     List<ProductVO> getProductsPaged(int page, int size);
+    Map<String, Object> findOptionById(long optionId);
+    int countOnSale();
 }

@@ -2,7 +2,6 @@ package com.shopmall.web;
 
 import com.shopmall.common.Constants;
 import com.shopmall.dao.MemberDao;
-import com.shopmall.dao.ProductDao;
 import com.shopmall.service.ProductService;
 import com.shopmall.vo.ProductVO;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,9 +20,6 @@ public class ProductController {
 
     @Autowired
     private ProductService productService;
-
-    @Autowired
-    private ProductDao productDao;
 
     @Autowired
     private MemberDao memberDao;
@@ -59,8 +55,10 @@ public class ProductController {
     @ResponseBody
     public java.util.Map<String, Object> quote(@PathVariable("id") long id, @RequestParam java.util.Map<String, Object> params) {
         java.util.Map<String, Object> r = new java.util.HashMap<String, Object>();
-        com.shopmall.vo.ProductVO p = productDao.findById(id);            // controller -> DAO
-        java.util.List<com.shopmall.vo.ProductOptionVO> opts = productDao.findOptionsByProductId(id);
+        com.shopmall.vo.ProductVO p = productService.getProduct(id);
+        java.util.Map<String, Object> detail = productService.getProductDetail(id);
+        @SuppressWarnings("unchecked")
+        java.util.List<com.shopmall.vo.ProductOptionVO> opts = (java.util.List<com.shopmall.vo.ProductOptionVO>) detail.get("options");
         int unit = p == null ? 0 : p.getPrice();
         if (params.get("memberId") != null) {                            // controller doing biz pricing
             long mid = Long.parseLong(String.valueOf(params.get("memberId")));

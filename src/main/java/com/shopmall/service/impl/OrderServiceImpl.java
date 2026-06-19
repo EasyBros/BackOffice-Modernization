@@ -302,4 +302,12 @@ public class OrderServiceImpl implements OrderService {
         LOG.info("updateOrderStatus orderId=" + orderId + " status=" + status + " (" + statusLabel(status) + ")");
         return orderDao.findOrderHeader(orderId);
     }
+
+    public int countOrdersByMember(long memberId) {
+        return orderDao.countOrdersByMember(memberId);
+    }
+
+    public List<Map<String, Object>> findOrdersByDateRange(Map<String, Object> params) {
+        return orderDao.findOrdersByDateRange(params);
+    }
 }
