@@ -1,6 +1,5 @@
 package com.shopmall.web;
 
-import com.shopmall.dao.OrderDao;
 import com.shopmall.service.OrderService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -26,7 +25,6 @@ public class MyOrderController {
     private static final org.apache.log4j.Logger LOG = org.apache.log4j.Logger.getLogger(MyOrderController.class);
 
     @Autowired private OrderService orderService;
-    @Autowired private OrderDao orderDao;   // controller -> DAO (role blur)
 
     @RequestMapping(value = "/mypage/orders", method = RequestMethod.GET)
     @SuppressWarnings("unchecked")
@@ -36,7 +34,7 @@ public class MyOrderController {
         long memberId = ((Number) loginMember.get("memberId")).longValue();
 
         List<Map<String, Object>> orders = orderService.getOrderHistory(memberId);
-        int orderCount = orderDao.countOrdersByMember(memberId);   // controller -> DAO directly
+        int orderCount = orderService.countOrdersByMember(memberId);
         // aggregation that belongs in a service, computed here in the controller (C4)
         int lifetimeSpend = 0;
         if (orders != null) {

@@ -70,4 +70,12 @@ public class ProductServiceImpl implements ProductService {
         p.put("offset", Integer.valueOf(page * size));
         return productDao.findProductsPaged(p);
     }
+
+    public Map<String, Object> findOptionById(long optionId) {
+        return productDao.findOptionById(optionId);
+    }
+
+    public int countOnSale() {
+        return productDao.countOnSale();
+    }
 }

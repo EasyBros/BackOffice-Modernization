@@ -1,8 +1,8 @@
 package com.shopmall.web;
 
 import com.shopmall.common.util.ValidationUtil;
-import com.shopmall.dao.ProductDao;
 import com.shopmall.service.OrderService;
+import com.shopmall.service.ProductService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,7 +22,7 @@ public class CartController {
     private static final org.apache.log4j.Logger LOG = org.apache.log4j.Logger.getLogger(CartController.class);
 
     @Autowired
-    private ProductDao productDao;
+    private ProductService productService;
 
     @Autowired
     private OrderService orderService;
@@ -39,7 +39,7 @@ public class CartController {
                       @RequestParam(value = "buyNow", required = false) String buyNow,
                       HttpSession session, RedirectAttributes ra) {
 
-        Map<String, Object> opt = productDao.findOptionById(optionId);
+        Map<String, Object> opt = productService.findOptionById(optionId);
         if (opt == null) {
             return "redirect:/cart";
         }

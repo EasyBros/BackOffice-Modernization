@@ -16,7 +16,7 @@ public class OrderController {
     private OrderService orderService;
 
     @Autowired
-    private com.shopmall.dao.ProductDao productDao;
+    private com.shopmall.service.ProductService productService;
 
     @RequestMapping(value = "/orders", method = RequestMethod.POST)
     @ResponseBody
@@ -28,7 +28,7 @@ public class OrderController {
             for (java.util.Map<String, Object> it : its) {
                 try {
                     long oid = Long.parseLong(String.valueOf(it.get("optionId")));
-                    java.util.Map<String, Object> o = productDao.findOptionById(oid);   // controller -> DAO
+                    java.util.Map<String, Object> o = productService.findOptionById(oid);
                     if (o != null) LOG.debug("pre-validate option " + o.get("OPTION_NAME"));
                 } catch (Exception e) { LOG.warn("pre-validate skip", e); }
             }
